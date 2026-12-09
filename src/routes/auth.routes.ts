@@ -235,8 +235,6 @@ router.get("/me", authenticateToken, async (req: AuthRequest, res: Response) => 
   }
 });
 
-
-
 // ==========================================
 // ADMIN PASSWORD RESET ENDPOINTS (ADMIN ONLY)
 // ==========================================

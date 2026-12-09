@@ -7,6 +7,7 @@ import rateLimit from "express-rate-limit";
 import authRoutes from "./routes/auth.routes";
 import adminRoutes from "./routes/admin.routes";
 import assessmentRoutes from "./routes/assessment.routes";
+import prisma from "./lib/prisma";
 
 const app: Application = express();
 
@@ -59,6 +60,31 @@ app.use("/api/assessment", assessmentRoutes);
 
 app.get("/api/health", (_req: Request, res: Response) => {
   res.json({ status: "healthy", timestamp: new Date(), runtime: "vercel-serverless" });
+});
+
+// Temporary diagnostics: checks the Neon connection and lists table names (no row data).
+// Remove this route (or protect it) once you have verified the deployment.
+app.get("/api/db-check", async (_req: Request, res: Response) => {
+  const started = Date.now();
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    const rows = await prisma.$queryRaw<{ table_name: string }[]>`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+      ORDER BY table_name`;
+    res.json({
+      connected: true,
+      latencyMs: Date.now() - started,
+      tableCount: rows.length,
+      tables: rows.map((r) => r.table_name),
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      connected: false,
+      latencyMs: Date.now() - started,
+      error: String(error?.message || error).split("\n").slice(-3).join(" ").slice(0, 300),
+    });
+  }
 });
 
 export default app;
