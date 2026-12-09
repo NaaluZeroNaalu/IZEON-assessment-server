@@ -1,11 +1,11 @@
 import { Router, Response } from "express";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
 import { authenticateToken, AuthRequest } from "../middleware/auth.middleware";
 
 const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET || "izeon_super_secret_jwt_key_2026";
+const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === "production" ? "" : "dev-only-insecure-secret");
 
 const inFlightRegistrations = new Set<string>();
 
@@ -239,8 +239,7 @@ router.get("/me", authenticateToken, async (req: AuthRequest, res: Response) => 
 // ADMIN PASSWORD RESET ENDPOINTS (ADMIN ONLY)
 // ==========================================
 
-const ADMIN_MASTER_RECOVERY_KEY =
-  process.env.ADMIN_RECOVERY_KEY || "IZEON_ADMIN_SECURE_RECOVERY_2026";
+const ADMIN_MASTER_RECOVERY_KEY = process.env.ADMIN_RECOVERY_KEY || "";
 
 // Helper to mask email for UI display (e.g. ad***n@izeon.com)
 function maskEmail(email: string): string {
@@ -310,7 +309,7 @@ router.post("/admin/forgot-password/request", async (req, res: Response) => {
         "Security verification passcode generated successfully. Please enter the passcode to reset your password.",
       email: user.email,
       maskedEmail: maskEmail(user.email),
-      devPasscode: passcode, // Returned for dev/local demo convenience when SMTP is not configured
+      ...(process.env.NODE_ENV !== "production" ? { devPasscode: passcode } : {}), // Returned (non-production only) for dev/local demo convenience when SMTP is not configured
     });
   } catch (error: any) {
     console.error("Admin forgot-password request error:", error);
@@ -419,7 +418,7 @@ router.post("/admin/forgot-password/reset", async (req, res: Response) => {
     // Authorize via Master Recovery Key OR 6-digit Passcode
     let isAuthorized = false;
 
-    if (recoveryKey && typeof recoveryKey === "string" && recoveryKey.trim() === ADMIN_MASTER_RECOVERY_KEY) {
+    if (ADMIN_MASTER_RECOVERY_KEY && recoveryKey && typeof recoveryKey === "string" && recoveryKey.trim() === ADMIN_MASTER_RECOVERY_KEY) {
       isAuthorized = true;
     } else if (code) {
       const cleanCode = code.toString().trim();

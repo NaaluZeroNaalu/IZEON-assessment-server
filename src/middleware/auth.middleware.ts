@@ -2,7 +2,10 @@ import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
 
-const JWT_SECRET = process.env.JWT_SECRET || "izeon_super_secret_jwt_key_2026";
+const JWT_SECRET = process.env.JWT_SECRET || "";
+if (!JWT_SECRET && process.env.NODE_ENV === "production") {
+  throw new Error("JWT_SECRET environment variable is required in production");
+}
 
 export interface AuthenticatedUser {
   id: string;
@@ -31,7 +34,7 @@ export const authenticateToken = async (
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as { id: string };
+    const decoded = jwt.verify(token, JWT_SECRET || "dev-only-insecure-secret") as { id: string };
     const user: any = await prisma.user.findUnique({
       where: { id: decoded.id },
     });

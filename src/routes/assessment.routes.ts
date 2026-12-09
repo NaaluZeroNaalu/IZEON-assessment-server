@@ -101,9 +101,6 @@ router.get("/active", async (req: AuthRequest, res: Response) => {
   }
 });
 
-// Concurrency mutex lock per student starting assessment to prevent duplicate attempts on double click
-const activeStartsMutex = new Set<string>();
-
 // 2. Start Assessment (High performance cached read + single attempt check)
 router.post("/start", async (req: AuthRequest, res: Response) => {
   try {
@@ -206,19 +203,7 @@ router.post("/start", async (req: AuthRequest, res: Response) => {
   }
 });
 
-// 2.5 Report Malpractice / Tab Switch (Direct REST fallback with real-time push)
-const lastTabSwitchRest = new Map<string, number>();
-
-// Periodic memory pruning to prevent leak
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, timestamp] of lastTabSwitchRest.entries()) {
-    if (now - timestamp > 5 * 60 * 1000) {
-      lastTabSwitchRest.delete(key);
-    }
-  }
-}, 5 * 60 * 1000);
-
+// 2.5 Report Malpractice / Tab Switch (serverless-safe: all dedupe is done via the database)
 router.post("/report-malpractice", async (req: AuthRequest, res: Response) => {
   try {
     const { attemptId, violationType = "TAB_SWITCH" } = req.body;
@@ -227,20 +212,18 @@ router.post("/report-malpractice", async (req: AuthRequest, res: Response) => {
       return;
     }
 
-    const now = Date.now();
-    const lastTime = lastTabSwitchRest.get(attemptId) || 0;
-    if (now - lastTime < 2000) {
-      res.json({ message: "Duplicate violation ignored within 1s window" });
+    // Ignore noisy window blur events (accidental clicks / editor focus)
+    if (violationType === "WINDOW_BLUR") {
+      res.json({ success: true, message: "WINDOW_BLUR ignored" });
       return;
     }
-    lastTabSwitchRest.set(attemptId, now);
 
     const attempt = await prisma.assessmentAttempt.findUnique({
       where: { id: attemptId },
       include: { user: true, assessment: true },
     });
 
-    if (!attempt) {
+    if (!attempt || attempt.userId !== req.user!.id) {
       res.status(404).json({ message: "Attempt not found" });
       return;
     }
@@ -296,42 +279,14 @@ router.post("/report-malpractice", async (req: AuthRequest, res: Response) => {
       },
     });
 
-    const io = req.app.get("io");
-    if (io) {
-      if (isLocked) {
-        // Send alert ONLY to candidate room
-        io.to(`attempt:${attemptId}`).emit("proctor:locked", {
-          count: newCount,
-          message:
-            "Assessment locked due to multiple malpractice violations. Administrator has been notified to review your session.",
-        });
-        const alertPayload = {
-          attemptId: attempt.id,
-          logId: log.id,
-          studentId: attempt.user.id,
-          studentName: attempt.user.name,
-          studentEmail: attempt.user.email,
-          assessmentTitle: attempt.assessment.title,
-          violationType,
-          violationCount: newCount,
-          timestamp: new Date(),
-        };
-        // Send alert ONLY to admin monitor room (prevents broadcasting to 1000 other students)
-        io.to("admin_monitor").emit("admin:malpractice_alert", alertPayload);
-      } else {
-        io.to(`attempt:${attemptId}`).emit("proctor:warning", {
-          count: 1,
-          message:
-            "Warning 1 of 2: Tab switch detected! One more tab switch will flag you for malpractice and lock your test.",
-        });
-      }
-    }
-
     res.json({
       success: true,
       tabSwitchCount: newCount,
       isLocked,
       status: updatedAttempt.status,
+      message: isLocked
+        ? "Assessment locked due to multiple malpractice violations. Administrator has been notified to review your session."
+        : "Warning 1 of 2: Tab switch detected! One more tab switch will flag you for malpractice and lock your test.",
     });
   } catch (error: any) {
     console.error("Report malpractice error:", error);
@@ -584,12 +539,41 @@ router.get("/attempt/:id", async (req: AuthRequest, res: Response) => {
       },
     });
 
-    if (!attempt) {
+    if (!attempt || (req.user!.role !== "ADMIN" && attempt.userId !== req.user!.id)) {
       res.status(404).json({ message: "Attempt not found" });
       return;
     }
 
-    res.json({ attempt });
+    // Students poll this endpoint (every ~3-5s) to learn about lock / unlock / disqualify decisions
+    res.json({
+      attempt,
+      proctor: {
+        status: attempt.status,
+        tabSwitchCount: attempt.tabSwitchCount,
+        isLocked: attempt.status === "MALPRACTICE_LOCKED",
+        isDisqualified: attempt.status === "DISQUALIFIED",
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({ message: "Internal server error", error: error.message });
+  }
+});
+
+// 6. Student asks admin for a camera exemption (admin dashboard polls /api/admin/camera-requests)
+router.post("/camera-help-request", async (req: AuthRequest, res: Response) => {
+  try {
+    const reason =
+      typeof req.body?.reason === "string" && req.body.reason.trim()
+        ? req.body.reason.trim().slice(0, 300)
+        : "Webcam failed or permission blocked in browser";
+
+    const user = await prisma.user.update({
+      where: { id: req.user!.id },
+      data: { cameraHelpRequestedAt: new Date(), cameraHelpReason: reason },
+      select: { allowWithoutCamera: true },
+    });
+
+    res.json({ success: true, allowWithoutCamera: user.allowWithoutCamera });
   } catch (error: any) {
     res.status(500).json({ message: "Internal server error", error: error.message });
   }

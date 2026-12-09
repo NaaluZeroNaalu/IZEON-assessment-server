@@ -1,4 +1,4 @@
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import prisma from "./prisma";
 import {
   allR1AptitudeQuestions,
@@ -357,27 +357,25 @@ export async function seedDefaultData() {
     }
 
     // Synchronize Digital Marketing Questions (5 Theoretical & Strategy Case Studies, 10 Marks Each = 50 Marks)
-    await prisma.question.deleteMany({
-      where: {
-        assessmentId: activeAssessment.id,
-        category: "DIGITAL_MARKETING" as any,
-      },
-    });
-
     for (const q of digitalMarketingQuestions) {
-      await prisma.question.create({
-        data: {
-          assessmentId: activeAssessment.id,
-          round: "ROUND_2_CODING",
-          category: q.category as any,
-          targetRole: "Digital Marketing",
-          title: q.title,
-          content: q.content,
-          starterCode: q.starterCode,
-          testCases: q.testCases as any,
-          points: 10,
-        },
+      const existing = await prisma.question.findFirst({
+        where: { assessmentId: activeAssessment.id, title: q.title },
       });
+      const data = {
+        round: "ROUND_2_CODING" as const,
+        category: q.category as any,
+        targetRole: "Digital Marketing",
+        title: q.title,
+        content: q.content,
+        starterCode: q.starterCode,
+        testCases: q.testCases as any,
+        points: 10,
+      };
+      if (!existing) {
+        await prisma.question.create({ data: { assessmentId: activeAssessment.id, ...data } });
+      } else {
+        await prisma.question.update({ where: { id: existing.id }, data });
+      }
     }
 
     // 7. Ensure All Round 2 Questions have targetRole correctly tagged

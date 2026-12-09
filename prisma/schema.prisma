@@ -7,7 +7,8 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url = env("DATABASE_URL")
+  url       = env("DATABASE_URL") // Neon POOLED connection string (host contains "-pooler")
+  directUrl = env("DIRECT_URL")   // Neon DIRECT connection string (used by prisma db push / migrate)
 }
 
 enum Role {
@@ -66,6 +67,8 @@ model User {
   role            Role               @default(STUDENT)
   status          StudentStatus      @default(APPROVED)
   allowWithoutCamera Boolean            @default(false)
+  cameraHelpRequestedAt DateTime?
+  cameraHelpReason      String?
   resetToken      String?
   resetTokenExpiry DateTime?
   createdAt       DateTime           @default(now())

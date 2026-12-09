@@ -1,5 +1,5 @@
 import { Router, Response } from "express";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import prisma from "../lib/prisma";
 import { authenticateToken, requireAdmin, AuthRequest } from "../middleware/auth.middleware";
 import { invalidateAssessmentCache } from "../lib/assessmentCache";
@@ -117,7 +117,7 @@ router.patch("/students/:id/camera-exemption", async (req: AuthRequest, res: Res
 
     const updatedStudent = await prisma.user.update({
       where: { id },
-      data: { allowWithoutCamera },
+      data: { allowWithoutCamera, cameraHelpRequestedAt: null, cameraHelpReason: null },
       select: {
         id: true,
         name: true,
@@ -126,18 +126,6 @@ router.patch("/students/:id/camera-exemption", async (req: AuthRequest, res: Res
       },
     });
 
-    // Notify student live through Socket.IO so exam unlocks in real time
-    const io = req.app.get("io");
-    if (io) {
-      io.to(`student:${id}`).emit("student:camera_exemption_granted", {
-        studentId: id,
-        allowWithoutCamera,
-      });
-      io.to("admin_monitor").emit("admin:camera_exemption_confirmed", {
-        studentId: id,
-        allowWithoutCamera,
-      });
-    }
 
     res.json({
       message: `Camera exemption ${allowWithoutCamera ? "granted" : "revoked"} for ${updatedStudent.name}`,
@@ -146,6 +134,56 @@ router.patch("/students/:id/camera-exemption", async (req: AuthRequest, res: Res
   } catch (error: any) {
     console.error("Camera exemption error:", error);
     res.status(500).json({ message: "Failed to update camera exemption", error: error.message });
+  }
+});
+
+// 2c. Pending camera-help requests (admin dashboard polls this)
+router.get("/camera-requests", async (_req: AuthRequest, res: Response) => {
+  try {
+    const requests = await prisma.user.findMany({
+      where: { role: "STUDENT", cameraHelpRequestedAt: { not: null }, allowWithoutCamera: false },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        college: true,
+        cameraHelpReason: true,
+        cameraHelpRequestedAt: true,
+      },
+      orderBy: { cameraHelpRequestedAt: "desc" },
+    });
+    res.json({ requests });
+  } catch (error: any) {
+    res.status(500).json({ message: "Internal server error", error: error.message });
+  }
+});
+
+// 2d. Pending malpractice alerts (admin dashboard polls this every few seconds)
+router.get("/pending-alerts", async (_req: AuthRequest, res: Response) => {
+  try {
+    const logs = await prisma.malpracticeLog.findMany({
+      where: { adminDecision: "PENDING", attempt: { status: "MALPRACTICE_LOCKED" } },
+      include: {
+        user: { select: { id: true, name: true, email: true } },
+        attempt: { select: { id: true, status: true, tabSwitchCount: true, assessment: { select: { title: true } } } },
+      },
+      orderBy: { timestamp: "desc" },
+      take: 200,
+    });
+    const alerts = logs.map((l) => ({
+      logId: l.id,
+      attemptId: l.attemptId,
+      studentId: l.user.id,
+      studentName: l.user.name,
+      studentEmail: l.user.email,
+      assessmentTitle: l.attempt.assessment.title,
+      violationType: l.violationType,
+      violationCount: l.violationCount,
+      timestamp: l.timestamp,
+    }));
+    res.json({ alerts });
+  } catch (error: any) {
+    res.status(500).json({ message: "Internal server error", error: error.message });
   }
 });
 
@@ -816,23 +854,6 @@ router.post("/attempts/:id/give-chance", async (req: AuthRequest, res: Response)
       },
     });
 
-    const io = req.app.get("io");
-    if (io) {
-      const unlockPayload = {
-        attemptId,
-        message: "The administrator has granted you another chance. Your test has been unlocked.",
-      };
-      io.to(`attempt:${attemptId}`).emit("proctor:unlocked", unlockPayload);
-      io.emit("proctor:unlocked", unlockPayload);
-      io.to("admin_monitor").emit("admin:action_resolved", {
-        attemptId,
-        decision: "GIVEN_CHANCE",
-      });
-      io.emit("admin:action_resolved", {
-        attemptId,
-        decision: "GIVEN_CHANCE",
-      });
-    }
 
     res.json({ message: `Successfully gave another chance to ${attempt.user.name}. Exam screen is now unlocked.` });
   } catch (error: any) {
@@ -876,23 +897,6 @@ router.post("/attempts/:id/reject", async (req: AuthRequest, res: Response) => {
       },
     });
 
-    const io = req.app.get("io");
-    if (io) {
-      const disqPayload = {
-        attemptId,
-        message: "Your assessment has been disqualified by the administrator due to malpractice violations.",
-      };
-      io.to(`attempt:${attemptId}`).emit("proctor:disqualified", disqPayload);
-      io.emit("proctor:disqualified", disqPayload);
-      io.to("admin_monitor").emit("admin:action_resolved", {
-        attemptId,
-        decision: "REJECTED",
-      });
-      io.emit("admin:action_resolved", {
-        attemptId,
-        decision: "REJECTED",
-      });
-    }
 
     res.json({ message: `Successfully disqualified candidate ${attempt.user.name}.` });
   } catch (error: any) {
@@ -967,33 +971,6 @@ router.post("/malpractice-logs/:logId/decision", async (req: AuthRequest, res: R
       }
 
       // 4. Broadcast real-time events
-      const io = req.app.get("io");
-      if (io) {
-        if (decision === "GIVEN_CHANCE") {
-          const unlockPayload = {
-            attemptId: log.attemptId,
-            message: "The administrator has granted you another chance. Your test has been unlocked.",
-          };
-          io.to(`attempt:${log.attemptId}`).emit("proctor:unlocked", unlockPayload);
-          io.emit("proctor:unlocked", unlockPayload);
-        } else {
-          const disqPayload = {
-            attemptId: log.attemptId,
-            message: "Your assessment has been disqualified by the administrator due to malpractice violations.",
-          };
-          io.to(`attempt:${log.attemptId}`).emit("proctor:disqualified", disqPayload);
-          io.emit("proctor:disqualified", disqPayload);
-        }
-
-        io.to("admin_monitor").emit("admin:action_resolved", {
-          attemptId: log.attemptId,
-          decision,
-        });
-        io.emit("admin:action_resolved", {
-          attemptId: log.attemptId,
-          decision,
-        });
-      }
     }
 
     res.json({ message: `Successfully resolved incident for ${log.user.name} as ${decision}.` });
