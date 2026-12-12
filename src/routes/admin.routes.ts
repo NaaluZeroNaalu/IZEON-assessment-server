@@ -10,6 +10,7 @@ import {
   networkEngineerQuestions,
   cloudEngineerQuestions,
   aiEngineerQuestions,
+  cybersecurityQuestions,
   digitalMarketingQuestions,
 } from "../lib/questionBank";
 
@@ -647,6 +648,28 @@ router.post("/assessments/:id/standardize-marks", async (req: AuthRequest, res: 
       }
     }
 
+    // Ensure Cybersecurity has 5 questions (10 pts each)
+    for (const q of cybersecurityQuestions) {
+      const existing = await prisma.question.findFirst({
+        where: { assessmentId: id, title: q.title },
+      });
+      const data: any = {
+        round: "ROUND_2_CODING",
+        category: q.category as any,
+        targetRole: "Cybersecurity",
+        title: q.title,
+        content: q.content,
+        starterCode: (q as any).starterCode || null,
+        testCases: (q as any).testCases || null,
+        points: 10,
+      };
+      if (!existing) {
+        await (prisma.question as any).create({ data: { assessmentId: id, ...data } });
+      } else {
+        await prisma.question.update({ where: { id: existing.id }, data });
+      }
+    }
+
     // Ensure Digital Marketing has 5 questions (10 pts each)
     for (const q of digitalMarketingQuestions) {
       const existing = await prisma.question.findFirst({
@@ -684,7 +707,7 @@ router.post("/assessments/:id/standardize-marks", async (req: AuthRequest, res: 
     invalidateAssessmentCache();
 
     res.json({
-      message: "Successfully standardized 70-mark structure across all tracks (Dev, Analyst, Network, Cloud, AI, Marketing)!",
+      message: "Successfully standardized 70-mark structure across all tracks (Dev, Analyst, Network, Cloud, AI, Marketing, Cybersecurity)!",
     });
   } catch (error: any) {
     console.error("Standardize marks error:", error);

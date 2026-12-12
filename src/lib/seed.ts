@@ -7,6 +7,7 @@ import {
   networkEngineerQuestions,
   cloudEngineerQuestions,
   aiEngineerQuestions,
+  cybersecurityQuestions,
   digitalMarketingQuestions,
 } from "./questionBank";
 
@@ -353,6 +354,28 @@ export async function seedDefaultData() {
             testCases: q.testCases,
           },
         });
+      }
+    }
+
+    // Synchronize Cybersecurity Questions (5 Questions, 10 Marks Each = 50 Marks)
+    for (const q of cybersecurityQuestions) {
+      const existing = await prisma.question.findFirst({
+        where: { assessmentId: activeAssessment.id, title: q.title },
+      });
+      const data = {
+        round: "ROUND_2_CODING" as const,
+        category: q.category as any,
+        targetRole: "Cybersecurity",
+        title: q.title,
+        content: q.content,
+        starterCode: q.starterCode,
+        testCases: q.testCases,
+        points: 10,
+      };
+      if (!existing) {
+        await prisma.question.create({ data: { assessmentId: activeAssessment.id, ...data } });
+      } else {
+        await prisma.question.update({ where: { id: existing.id }, data });
       }
     }
 

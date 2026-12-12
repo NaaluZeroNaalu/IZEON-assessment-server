@@ -392,6 +392,9 @@ router.post("/submit-round1", async (req: AuthRequest, res: Response) => {
             if (studentRole === "Digital Marketing") {
               return q.targetRole === "Digital Marketing" || q.targetRole === "ALL";
             }
+            if (studentRole === "Cybersecurity") {
+              return q.targetRole === "Cybersecurity" || q.targetRole === "ALL";
+            }
             return true;
           })
           .map((q: any) => {

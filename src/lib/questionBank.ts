@@ -793,3 +793,141 @@ export const digitalMarketingQuestions = [
     points: 10,
   },
 ];
+
+export const cybersecurityQuestions = [
+  {
+    "round": "ROUND_2_CODING",
+    "category": "CYBERSECURITY",
+    "targetRole": "Cybersecurity",
+    "title": "Cyber Defense: Brute-Force Login Detector",
+    "content": "Security teams monitor authentication logs to spot password-guessing attacks.\n\nWrite a Python function `detect_brute_force(logs, threshold)` that takes:\n- `logs`: a list of dicts like `{'ip': '10.0.0.5', 'user': 'admin', 'status': 'FAIL'}` where `status` is either `'FAIL'` or `'SUCCESS'`\n- `threshold`: an integer\n\nAn IP address is flagged as a **brute-force source** if it has **at least `threshold`** log entries with `status == 'FAIL'`.\n\nReturn a list of the flagged IP addresses sorted alphabetically (each IP appears once). Return an empty list if none are flagged.",
+    "starterCode": {
+      "python": "def detect_brute_force(logs, threshold):\n    # Return a sorted list of IPs with >= threshold FAIL entries\n    pass\n"
+    },
+    "testCases": [
+      {
+        "input": "logs=[{'ip': '10.0.0.5', 'user': 'admin', 'status': 'FAIL'}, {'ip': '10.0.0.5', 'user': 'admin', 'status': 'FAIL'}, {'ip': '10.0.0.5', 'user': 'root', 'status': 'FAIL'}, {'ip': '10.0.0.9', 'user': 'bob', 'status': 'FAIL'}, {'ip': '10.0.0.9', 'user': 'bob', 'status': 'SUCCESS'}], threshold=3",
+        "output": "['10.0.0.5']",
+        "isHidden": false
+      },
+      {
+        "input": "logs=[{'ip': '8.8.8.8', 'user': 'a', 'status': 'SUCCESS'}], threshold=2",
+        "output": "[]",
+        "isHidden": false
+      }
+    ],
+    "points": 10
+  },
+  {
+    "round": "ROUND_2_CODING",
+    "category": "CYBERSECURITY",
+    "targetRole": "Cybersecurity",
+    "title": "Password Policy: Strength Classifier",
+    "content": "Applications enforce password policies to reduce account takeover risk.\n\nWrite a Python function `check_password_strength(password)` that returns `'WEAK'`, `'MEDIUM'` or `'STRONG'`.\n\nIf the password (case-insensitive) is one of the common passwords `['password', '123456', 'admin', 'qwerty']`, return `'WEAK'` immediately.\n\nOtherwise compute a score, adding **1 point** for each rule that is satisfied:\n1. Length is at least 8 characters\n2. Contains both an uppercase and a lowercase letter\n3. Contains at least one digit\n4. Contains at least one special character (anything that is not a letter or digit)\n\nScore 4 \u2192 `'STRONG'`, score 3 \u2192 `'MEDIUM'`, score 2 or less \u2192 `'WEAK'`.",
+    "starterCode": {
+      "python": "def check_password_strength(password):\n    # Return 'WEAK', 'MEDIUM' or 'STRONG'\n    pass\n"
+    },
+    "testCases": [
+      {
+        "input": "password='abc'",
+        "output": "'WEAK'",
+        "isHidden": false
+      },
+      {
+        "input": "password='Hello123'",
+        "output": "'MEDIUM'",
+        "isHidden": false
+      },
+      {
+        "input": "password='Str0ng@Pass!'",
+        "output": "'STRONG'",
+        "isHidden": false
+      },
+      {
+        "input": "password='Password'",
+        "output": "'WEAK'",
+        "isHidden": false
+      }
+    ],
+    "points": 10
+  },
+  {
+    "round": "ROUND_2_CODING",
+    "category": "CYBERSECURITY",
+    "targetRole": "Cybersecurity",
+    "title": "Web Security: Injection Payload Detector",
+    "content": "Web application firewalls inspect user input for common attack patterns.\n\nWrite a Python function `classify_input(user_input)` that returns a string. Convert the input to lowercase first, then check in this exact order:\n1. `'SQL_INJECTION'` if it contains any of: `\"' or \"`, `'union select'`, `'drop table'`, `'--'`\n2. `'XSS'` if it contains any of: `'<script'`, `'onerror='`\n3. `'PATH_TRAVERSAL'` if it contains `'../'`\n4. Otherwise return `'CLEAN'`",
+    "starterCode": {
+      "python": "def classify_input(user_input):\n    # Return 'SQL_INJECTION', 'XSS', 'PATH_TRAVERSAL' or 'CLEAN'\n    pass\n"
+    },
+    "testCases": [
+      {
+        "input": "user_input=\"admin' OR '1'='1\"",
+        "output": "'SQL_INJECTION'",
+        "isHidden": false
+      },
+      {
+        "input": "user_input='<script>alert(1)</script>'",
+        "output": "'XSS'",
+        "isHidden": false
+      },
+      {
+        "input": "user_input='../../etc/passwd'",
+        "output": "'PATH_TRAVERSAL'",
+        "isHidden": false
+      },
+      {
+        "input": "user_input='john_doe'",
+        "output": "'CLEAN'",
+        "isHidden": false
+      }
+    ],
+    "points": 10
+  },
+  {
+    "round": "ROUND_2_CODING",
+    "category": "CYBERSECURITY",
+    "targetRole": "Cybersecurity",
+    "title": "Threat Hunting: Port Scan Detector",
+    "content": "Reconnaissance often starts with an attacker probing many ports on a target.\n\nWrite a Python function `detect_port_scanners(connections, min_ports)` that takes:\n- `connections`: a list of tuples `(source_ip, destination_port)`\n- `min_ports`: an integer\n\nA source IP is a **port scanner** if it contacted at least `min_ports` **distinct** destination ports (repeated hits on the same port count once).\n\nReturn the scanner IPs as a list sorted alphabetically.",
+    "starterCode": {
+      "python": "def detect_port_scanners(connections, min_ports):\n    # Return sorted list of source IPs that hit >= min_ports distinct ports\n    pass\n"
+    },
+    "testCases": [
+      {
+        "input": "connections=[('1.1.1.1', 22), ('1.1.1.1', 80), ('1.1.1.1', 443), ('2.2.2.2', 80), ('2.2.2.2', 80), ('2.2.2.2', 80)], min_ports=3",
+        "output": "['1.1.1.1']",
+        "isHidden": false
+      },
+      {
+        "input": "connections=[('3.3.3.3', 22), ('3.3.3.3', 22)], min_ports=2",
+        "output": "[]",
+        "isHidden": false
+      }
+    ],
+    "points": 10
+  },
+  {
+    "round": "ROUND_2_CODING",
+    "category": "CYBERSECURITY",
+    "targetRole": "Cybersecurity",
+    "title": "Vulnerability Management: CVSS Risk Prioritizer",
+    "content": "Security teams triage vulnerabilities using CVSS scores and whether an exploit is already active in the wild.\n\nWrite a Python function `prioritize_vulnerabilities(vulns)` that takes a list of dicts `{'id': 'CVE-1', 'cvss': 7.5, 'exploited': False}`.\n\nBase severity from `cvss`:\n- `>= 9.0` \u2192 `'CRITICAL'`\n- `>= 7.0` \u2192 `'HIGH'`\n- `>= 4.0` \u2192 `'MEDIUM'`\n- otherwise \u2192 `'LOW'`\n\nIf `exploited` is `True`, raise the severity by **one level** (LOW\u2192MEDIUM, MEDIUM\u2192HIGH, HIGH\u2192CRITICAL; CRITICAL stays CRITICAL).\n\nReturn a list of dicts `{'id': ..., 'severity': ...}` sorted by severity (CRITICAL first, then HIGH, MEDIUM, LOW) and then by `id` alphabetically.",
+    "starterCode": {
+      "python": "def prioritize_vulnerabilities(vulns):\n    # Return list of {'id': str, 'severity': str} sorted by severity then id\n    pass\n"
+    },
+    "testCases": [
+      {
+        "input": "vulns=[{'id': 'CVE-A', 'cvss': 9.8, 'exploited': False}, {'id': 'CVE-B', 'cvss': 5.0, 'exploited': True}, {'id': 'CVE-C', 'cvss': 2.0, 'exploited': False}]",
+        "output": "[{'id': 'CVE-A', 'severity': 'CRITICAL'}, {'id': 'CVE-B', 'severity': 'HIGH'}, {'id': 'CVE-C', 'severity': 'LOW'}]",
+        "isHidden": false
+      },
+      {
+        "input": "vulns=[{'id': 'CVE-X', 'cvss': 7.1, 'exploited': True}, {'id': 'CVE-Y', 'cvss': 9.1, 'exploited': True}]",
+        "output": "[{'id': 'CVE-X', 'severity': 'CRITICAL'}, {'id': 'CVE-Y', 'severity': 'CRITICAL'}]",
+        "isHidden": false
+      }
+    ],
+    "points": 10
+  }
+];
